@@ -70,16 +70,18 @@ koa2_jump_start:
     subs r9, r9, #1
     bcc .Lbudget_bad
     cmp r0, r10
-    bhs .Lpage_end_bad
+    bhi .Lpage_end_bad
     ldr r3, [r0], #4
     and r2, r3, #0xf
     bic r3, r3, #0xf
+    cmp r2, #2                      @ KOA2_COPY_LINK
+    beq .Llink
+    cmp r0, r10                     @ only a link may consume the final word
+    bhi .Lpage_end_bad
     cmp r2, #4                      @ KOA2_COPY_DONE
     beq .Ldone
     cmp r2, #1                      @ KOA2_COPY_DEST
     beq .Ldestination
-    cmp r2, #2                      @ KOA2_COPY_LINK
-    beq .Llink
     cmp r2, #8                      @ KOA2_COPY_SOURCE
     beq .Lsource
     mov r1, #KJ_FAIL_TAG
