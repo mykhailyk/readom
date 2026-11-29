@@ -252,7 +252,14 @@ int main(int argc, char **argv)
 {
     struct k2s_status st; size_t n,i;
     zimage=calloc(1,K2S_KERNEL_BYTES); assert(zimage);
+#ifdef MAP_32BIT
     bounce=mmap(NULL,MAX_WRITE,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS|MAP_32BIT,-1,0);
+#else
+    /* ARM64 Linux has no MAP_32BIT. Reserve a low address without replacing
+     * any existing mapping; the assertion below checks the same ABI bound. */
+    bounce=mmap((void *)(uintptr_t)0x10000000u,MAX_WRITE,PROT_READ|PROT_WRITE,
+                MAP_PRIVATE|MAP_ANONYMOUS|MAP_FIXED_NOREPLACE,-1,0);
+#endif
     assert(bounce!=MAP_FAILED && (uintptr_t)bounce+MAX_WRITE<=0x100000000ull);
     for(i=0;i<sizeof(initramfs);++i) initramfs[i]=(unsigned char)(i*7);
     identity_gate();
