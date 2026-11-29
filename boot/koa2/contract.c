@@ -103,6 +103,7 @@ int koa2_range_allowed(struct koa2_range p, const struct koa2_range *ram, size_t
     for(i=0;i<n;i++) if(koa2_range_overlap(p,excluded[i])) return KOA2_RANGE;
     return fits?KOA2_OK:KOA2_RANGE;
 }
+#ifndef KOA2_CUSTOM_PROFILE
 const struct koa2_range koa2_measured_ram[KOA2_MEASURED_RAM_COUNT]={
     {0x80000000u,0x1c000000u}, /* /proc/iomem System RAM 80000000-9bffffff */
     {0x9c500000u,0x03b00000u}, /* /proc/iomem System RAM 9c500000-9fffffff */
@@ -118,6 +119,7 @@ const struct koa2_range koa2_measured_excluded[KOA2_MEASURED_EXCLUDED_COUNT]={
     {0x9ffc0000u,0x00040000u}, /* Falcon storage BIOS + BIOS (CONFIG_FALCON_*_ADDR/SIZE, memblock_reserve'd by
                                   fbios.c); stock eMMC access (falcon_blk, mmcblk2) executes code here */
 };
+#endif /* KOA2_CUSTOM_PROFILE */
 int koa2_fdt_reservations(const void *input, size_t bytes,
                           struct koa2_range *out, size_t max, size_t *count) {
     const unsigned char *p=input;

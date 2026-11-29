@@ -279,6 +279,7 @@ out:
  * outer_clean_range compiles to nothing where there is no outer cache, which is
  * this SoC: no L2C-310 on i.MX7D, and the device's own boot log mentions none.
  * It is here so that the code does not silently depend on that. */
+#ifndef KOA3_STAGE_ONLY
 static void marker_write_back(void *context, char *va, u32 phys, size_t bytes)
 {
     (void)context; (void)va;
@@ -322,6 +323,8 @@ static int mark(struct store *s, void __user *arg)
     printk(KERN_INFO "koa2-handoff-stage: marker %u placed, %u bytes\n",m.attempt,(unsigned)n);
     return 0;
 }
+
+#endif /* KOA3_STAGE_ONLY */
 
 static int seal_fail(struct store *s, int stage, int result, int rc)
 {
@@ -441,7 +444,13 @@ static long stage_ioctl(struct file *file, unsigned int command, unsigned long a
     case K2S_BEGIN: rc=begin(s,(void __user *)arg); break;
     case K2S_PUT: rc=put(s,(void __user *)arg); break;
     case K2S_SEAL: rc=arg?-EINVAL:seal(s); break;
-    case K2S_MARK: rc=mark(s,(void __user *)arg); break;
+    case K2S_MARK:
+#ifdef KOA3_STAGE_ONLY
+        rc=-ENOTTY;
+#else
+        rc=mark(s,(void __user *)arg);
+#endif
+        break;
     case K2S_DISCARD: if(arg) { rc=-EINVAL; break; } discard(s); rc=0; break;
     case K2S_STATUS:
         memset(&status,0,sizeof(status));
