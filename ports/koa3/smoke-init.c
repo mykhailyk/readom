@@ -61,15 +61,29 @@ static void report(void) {
         FILE *f = fopen("/proc/meminfo", "r");
         if (f) { if (fgets(text, sizeof(text), f)) { text[strcspn(text, "\n")] = 0; say("%s", text); } fclose(f); }
     }
-    /* Names only: proves the standard eMMC driver bound without touching the device. */
+    /* List non-RAM devices without opening any block device. */
     d = opendir("/sys/block");
-    if (d) {
-        while ((e = readdir(d))) {
-            if (e->d_name[0] == '.' || !strncmp(e->d_name, "ram", 3) || !strncmp(e->d_name, "loop", 4)) continue;
-            if (strlen(names) + strlen(e->d_name) + 2 < sizeof(names)) { strcat(names, e->d_name); strcat(names, " "); }
-        }
-        closedir(d);
+    if (!d) {
+        say("block_devices=unavailable errno=%d", errno);
+        return;
     }
+    errno = 0;
+    while ((e = readdir(d))) {
+        if (e->d_name[0] == '.' || !strncmp(e->d_name, "ram", 3) || !strncmp(e->d_name, "loop", 4)) continue;
+        if (strlen(names) + strlen(e->d_name) + 2 >= sizeof(names)) {
+            say("block_devices=overflow");
+            closedir(d);
+            return;
+        }
+        strcat(names, e->d_name);
+        strcat(names, " ");
+    }
+    if (errno) {
+        say("block_devices=unavailable errno=%d", errno);
+        closedir(d);
+        return;
+    }
+    closedir(d);
     say("block_devices=%s", names[0] ? names : "none");
 }
 
