@@ -200,6 +200,18 @@ static void seal_stages(void)
 }
 /* K2S_MARK, the recoverability instrument: it writes one marker into the live
  * half of the printk buffer and cleans it out, and it still cannot jump. */
+#ifdef KOA3_STAGE_ONLY
+static void marking(size_t n)
+{
+    struct k2s_mark marker={1,0};
+    kshim_write_backs=0;
+    assert(call(K2S_MARK,&marker)==-ENOTTY);
+    assert(run(fdt_fixture,n,initramfs,sizeof(initramfs))==0);
+    assert(call(K2S_MARK,&marker)==-ENOTTY);
+    assert(status().marked==0 && kshim_write_backs==0);
+    assert(call(K2S_DISCARD,NULL)==0 && kshim_live==0);
+}
+#else
 static void marking(size_t n)
 {
     static unsigned char buffer[K2S_LOG_GOAL_SIZE];
@@ -248,6 +260,7 @@ static void marking(size_t n)
     assert(call(K2S_MARK,&m)==-EPERM);
     assert(kshim_live==0);
 }
+#endif /* KOA3_STAGE_ONLY */
 int main(int argc, char **argv)
 {
     struct k2s_status st; size_t n,i;
@@ -283,8 +296,12 @@ int main(int argc, char **argv)
     }
     kshim_exit(); assert(!kshim_misc);
     free(zimage);
+#ifdef KOA3_STAGE_ONLY
+    puts("KOA3 staging-only: identity, open, begin/put/seal, cleanup and marker rejection passed");
+#else
     puts("KOA2 stage module: identity gate, open rules, begin/put/seal, every seal stage, "
          "the marker (placed in the saved half, cleaned out, refused without a plan, still no jump), "
          "page ownership and release passed");
+#endif
     return 0;
 }
