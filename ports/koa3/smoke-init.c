@@ -69,7 +69,8 @@ static void report(void) {
     }
     errno = 0;
     while ((e = readdir(d))) {
-        if (e->d_name[0] == '.' || !strncmp(e->d_name, "ram", 3) || !strncmp(e->d_name, "loop", 4)) continue;
+        if (e->d_name[0] == '.' || !strncmp(e->d_name, "ram", 3) ||
+            !strncmp(e->d_name, "zram", 4) || !strncmp(e->d_name, "loop", 4)) continue;
         if (strlen(names) + strlen(e->d_name) + 2 >= sizeof(names)) {
             say("block_devices=overflow");
             closedir(d);
