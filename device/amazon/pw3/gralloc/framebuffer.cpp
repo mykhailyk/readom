@@ -9,6 +9,9 @@
 #include "../epdc/Luma.h"
 #include "../epdc/EpdcAbi.h"
 #include "../epdc/EpdcContract.h"
+#ifdef READOM_KOA3_EPDC
+#include "../../koa3/epdc/Startup.h"
+#endif
 #include "../epdc/Dither.h"
 #include "../epdc/Picture.h"
 #include "../epdc/SleepText.h"
@@ -37,7 +40,6 @@ struct Device {
     size_t mapped = 0;
     fb_var_screeninfo screen{};
     fb_fix_screeninfo fixed{};
-    pw3::EpdcAndroidInfo epdc{};
     std::unique_ptr<pw3::Panel> panel;
     // Guards the panel, the framebuffer pixels and everything below.
     pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
@@ -154,29 +156,51 @@ size_t counter(pw3::Waveform w) {
 // the driver may choose between when it sends again what collided with a
 // running update are both the one asked for.
 int send(Device* d, const pw3::PanelUpdate& plan) {
+    // Count only updates the driver took. The settle thread waits for this marker.
+    uint32_t marker = d->marker + 1;
+    if (marker == 0) marker = 1;
+#ifdef READOM_KOA3_EPDC
+    koa3::Update update{};
+    if (!koa3::encodeUpdate(plan, marker, d->screen.xres, d->screen.yres, update))
+        return -EINVAL;
+    constexpr auto request = koa3::SendUpdate;
+#else
     pw3::EpdcUpdate update{};
     update.region = {uint32_t(plan.rect.top), uint32_t(plan.rect.left),
                      uint32_t(plan.rect.right - plan.rect.left), uint32_t(plan.rect.bottom - plan.rect.top)};
     update.waveform = update.bwWaveform = update.grayWaveform = uint32_t(plan.waveform);
     update.mode = plan.full ? 1 : 0;
     update.temperature = pw3::TempUseAuto;
-    // The marker counts updates the driver took. Were it moved before the call,
-    // a send that fails would leave finished != marker for an update the driver
-    // never saw: the settle thread would wait for a marker that cannot end, and
-    // a caller of waitIdle would wait for the settle thread.
-    uint32_t marker = d->marker + 1;
-    if (marker == 0) marker = 1;
     update.marker = marker;
+    constexpr auto request = pw3::SendUpdate;
+#endif
     int rc = -1;
     for (unsigned attempt = 0; attempt < 3 && rc < 0; ++attempt) {
         if (attempt) usleep(30000);
-        rc = ioctl(d->fd, pw3::SendUpdate, &update);
+        rc = ioctl(d->fd, request, &update);
+#ifdef READOM_KOA3_EPDC
+        // The v2 driver can fail its copy back after queuing the update.
+        if (rc < 0 && errno != EAGAIN) break;
+#endif
     }
     if (rc < 0) return -errno;
     d->marker = marker;
     ++d->sent[counter(plan.waveform)];
     d->changedPixels += uint64_t(pw3::area(plan.rect));
     return 0;
+}
+
+int checkPanelStartup(int fd, const fb_var_screeninfo& screen)
+{
+    pw3::EpdcAndroidInfo info{};
+    int rc;
+    do { rc = ioctl(fd, pw3::GetAndroidInfo, &info); } while (rc < 0 && errno == EINTR);
+    if (rc < 0) return -errno;
+#ifdef READOM_KOA3_EPDC
+    return koa3::validStartup(info, screen) ? 0 : -ENOTSUP;
+#else
+    return pw3::validEpdcContract(info, screen) ? 0 : -ENOTSUP;
+#endif
 }
 // Caller holds the lock.
 int presentLocked(Device* d, const pw3::Rect* damage, size_t count) {
@@ -523,10 +547,8 @@ int fb_device_open(const hw_module_t* module, const char* name, hw_device_t** ou
         (uint64_t(d->screen.yoffset) + d->screen.yres) * d->fixed.line_length > d->fixed.smem_len)
         return failure("geometry-contract", -ENOTSUP);
     // fb0 is registered before waveform loading finishes; presence alone is insufficient.
-    int infoRc;
-    do { infoRc = ioctl(d->fd, pw3::GetAndroidInfo, &d->epdc); } while (infoRc < 0 && errno == EINTR);
-    if (infoRc < 0) return failure("startup-query", -errno);
-    if (!pw3::validEpdcContract(d->epdc, d->screen)) return failure("startup-contract", -ENOTSUP);
+    const int startup = checkPanelStartup(d->fd, d->screen);
+    if (startup) return failure("startup", startup);
     d->mapped = d->fixed.smem_len;
     void* mapped = mmap(nullptr, d->mapped, PROT_READ|PROT_WRITE, MAP_SHARED, d->fd, 0);
     if (mapped == MAP_FAILED) return failure("mmap", -errno);
