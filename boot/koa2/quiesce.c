@@ -31,15 +31,12 @@ int koa2_quiesce_run(struct koa2_quiesce *q)
         q->done = i + 1;
     }
     if (q->failed_step < 0) return KOA2_OK;
-    /* Undo what completed, in reverse. Nothing at or past the point of no
-     * return can have completed: the loop breaks at the first failure, and a
-     * failure there would mean the caches were already off, which the caller
-     * cannot come back from -- so koa2_quiesce_check refuses an undo for those
-     * steps and this loop never looks for one. */
+    /* The callback may have changed cache state before reporting failure.
+     * At that point driver callbacks cannot safely restore the stock system. */
+    if (q->failed_step >= KOA2_Q_IRREVERSIBLE) return q->failed_result;
     i = q->done;
     while (i--) {
         int undo;
-        if (i >= KOA2_Q_IRREVERSIBLE) continue;
         undo = q->step[i].undo(q->context);
         if (undo) {
             if (q->undo_failed_step < 0) {

@@ -73,9 +73,8 @@ int main(void)
     assert(koa2_quiesce_run(&q) == KOA2_OK);
     assert(!strcmp(t.order, "r0r1r2r3r4r5r6r7r8r9r:"));
     assert(q.done == KOA2_Q_COUNT && q.undone == 0 && q.failed_step == -1);
-    /* A failure at each step: the ones before it are undone in reverse, and
-     * the stock system is back. */
-    for (i = 0; i < KOA2_Q_COUNT; i++) {
+    /* Roll back completed steps before the irreversible boundary. */
+    for (i = 0; i < KOA2_Q_IRREVERSIBLE; i++) {
         char want[MAX_TRACE];
         unsigned at = 0, j;
         reset((int)i, -1);
@@ -90,6 +89,10 @@ int main(void)
         assert(q.undone == i);
         assert(q.undo_failed_step == -1);
     }
+    reset(KOA2_Q_IRREVERSIBLE, -1);
+    assert(koa2_quiesce_run(&q) == -5 - KOA2_Q_IRREVERSIBLE);
+    assert(q.failed_step == KOA2_Q_IRREVERSIBLE && q.undone == 0);
+    assert(!strcmp(t.order, "r0r1r2r3r4r5r6r7r8r9r:"));
     /* An undo that fails is recorded, and the rest are still attempted: a
      * device that will not give one thing back must not strand the others. */
     reset(5, 2);
@@ -109,6 +112,6 @@ int main(void)
     fill(&q); q.step[KOA2_Q_CACHES].undo = undo_9;
     assert(koa2_quiesce_check(&q) == KOA2_FORMAT);
     assert(koa2_quiesce_check(NULL) == KOA2_BOUNDS && koa2_quiesce_run(NULL) == KOA2_BOUNDS);
-    puts("KOA2 quiesce: order, rollback in reverse from every step, a failing undo, and tables with no way back refused");
+    puts("KOA2 quiesce: order, reverse rollback before the boundary, no undo after the boundary, and failing undo handling");
     return 0;
 }
