@@ -194,7 +194,16 @@ int checkPanelStartup(int fd, const fb_var_screeninfo& screen)
 {
     pw3::EpdcAndroidInfo info{};
     int rc;
+#ifdef READOM_KOA3_EPDC
+    // Loading the pinned waveform and the initial refresh are asynchronous.
+    for (unsigned attempt = 0;; ++attempt) {
+        do { rc = ioctl(fd, pw3::GetAndroidInfo, &info); } while (rc < 0 && errno == EINTR);
+        if (rc >= 0 || errno != EAGAIN || attempt == 60) break;
+        usleep(100000);
+    }
+#else
     do { rc = ioctl(fd, pw3::GetAndroidInfo, &info); } while (rc < 0 && errno == EINTR);
+#endif
     if (rc < 0) return -errno;
 #ifdef READOM_KOA3_EPDC
     return koa3::validStartup(info, screen) ? 0 : -ENOTSUP;

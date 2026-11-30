@@ -73,6 +73,7 @@ struct Fake {
 #ifdef READOM_KOA3_EPDC
     pw3::EpdcAndroidInfo panelInfo{};
     int startupError = ENOTTY;
+    bool startupPending = false;
     int framebufferFd = -1;
     unsigned setupRequests = 0;
 #endif
@@ -117,6 +118,7 @@ extern "C" int ioctl(int, unsigned long request, ...) noexcept {
         return 0;
     }
     if (request == pw3::GetAndroidInfo) {
+        if (fake.startupPending) { fake.startupPending = false; errno = EAGAIN; return -1; }
         if (fake.startupError) { errno = fake.startupError; return -1; }
         *static_cast<pw3::EpdcAndroidInfo*>(argument) = fake.panelInfo;
         return 0;
@@ -219,6 +221,7 @@ void koa3StartupAndPageUpdates() {
     CHECK(fb_device_open(&module, GRALLOC_HARDWARE_FB0, &api) == -ENOTSUP);
     CHECK(api == nullptr && fake.setupRequests == 0 && fake.attempts == 0);
     fake.panelInfo.xres = 1264;
+    fake.startupPending = true;
     CHECK(fb_device_open(&module, GRALLOC_HARDWARE_FB0, &api) == 0);
     CHECK(api && api->close);
     if (api && api->close) CHECK(api->close(api) == 0);

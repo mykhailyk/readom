@@ -1,0 +1,3 @@
+# The KOA3 device tree wires page-back to 109 and page-forward to 104.
+key 109 PAGE_UP
+key 104 PAGE_DOWN
