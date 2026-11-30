@@ -1,0 +1,12 @@
+on init
+    write /dev/koa3-frontlight-state ""
+    chown system system /dev/koa3-frontlight-state
+    chmod 0660 /dev/koa3-frontlight-state
+
+on post-fs-data
+    chown system system /sys/class/backlight/max77796-bl/brightness
+    chmod 0660 /sys/class/backlight/max77796-bl/brightness
+    chown system system /sys/class/backlight/lm3697-bl0/brightness
+    chmod 0660 /sys/class/backlight/lm3697-bl0/brightness
+    chown system system /sys/class/backlight/lm3697-bl1/brightness
+    chmod 0660 /sys/class/backlight/lm3697-bl1/brightness

@@ -1,3 +1,5 @@
 # The panel module and its waveform are part of the Android ramdisk.
+import /init.koa3-lights.rc
+
 on late-init
     insmod /lib/modules/@KERNEL_RELEASE@/kernel/drivers/video/fbdev/mxc/mxc_epdc_v2_fb.ko
