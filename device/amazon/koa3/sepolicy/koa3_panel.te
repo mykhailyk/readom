@@ -1,0 +1,2 @@
+# The Android init process loads the packaged display module from the ramdisk.
+allow init self:capability sys_module;
