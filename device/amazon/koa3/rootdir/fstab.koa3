@@ -1,0 +1,4 @@
+# The verified RAM pre-init must mount system/data from file-backed maps
+# before Android init. These entries describe that required storage contract.
+/dev/block/dm-1 /system ext4 ro,noload,nodev,noatime wait
+/dev/block/dm-2 /data ext4 noatime,nosuid,nodev,errors=remount-ro,data=ordered,barrier=1 wait,notrim

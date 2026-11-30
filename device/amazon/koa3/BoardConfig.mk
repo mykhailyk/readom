@@ -20,6 +20,10 @@ NUM_FRAMEBUFFER_SURFACE_BUFFERS := 2
 TARGET_USERIMAGES_USE_EXT4 := true
 TARGET_COPY_OUT_VENDOR := system/vendor
 BOARD_SEPOLICY_DIRS += device/amazon/koa3/sepolicy
+DEVICE_MANIFEST_FILE := device/amazon/koa3/manifest.xml
+BOARD_SYSTEMIMAGE_PARTITION_SIZE := 1073741824
+BOARD_USERDATAIMAGE_PARTITION_SIZE := 2147483648
+BOARD_FLASH_BLOCK_SIZE := 4096
+WITH_DEXPREOPT := true
 
-# Image sizes, storage configuration and remaining HALs are set when the
-# complete KOA3 product is integrated.
+# These sizes budget local image files on the Kindle user volume.
