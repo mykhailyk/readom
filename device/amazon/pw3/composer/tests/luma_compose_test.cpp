@@ -2,6 +2,7 @@
 // Composition into luma against a pixel-by-pixel reference, for whole frames
 // and for the changed part of a frame.
 #include "../LumaCompose.h"
+#include <algorithm>
 #include <cassert>
 #include <cstdio>
 #include <utility>
@@ -272,6 +273,23 @@ int main() {
         blended.image.format = pw3::PixelFormat::Rgb888; assert(pw3::replaces(blended));
         blended.image.format = pw3::PixelFormat::Rgbx; assert(pw3::replaces(blended));
     }
-    printf("luma compose: %lld frames and %lld partial updates checked\n", frames, partials);
+    // A partial update in the last two rows and columns of the KOA3 display.
+    for (const bool rotated : {false, true}) {
+        const int width = rotated ? 1680 : 1264;
+        const int height = rotated ? 1264 : 1680;
+        std::vector<uint8_t> canvas(size_t(width) * height + 2, pw3::Paper);
+        std::vector<uint8_t> black(2 * 2 * 4, 0);
+        const pw3::Rect crop{0, 0, 2, 2};
+        const pw3::Rect edge{width - 2, height - 2, width, height};
+        const pw3::Layer layer{false, {black.data(), black.size(), 2, 2, 2, pw3::PixelFormat::Rgbx},
+                               crop, edge, pw3::Blend::Opaque, 255, &edge, 1, 0};
+        assert(pw3::supported(layer, width, height));
+        assert(pw3::compose(&layer, 1, {canvas.data() + 1, width, height}, edge));
+        assert(std::count(canvas.begin(), canvas.end(), uint8_t{0}) == 4);
+        for (int y = edge.top; y < edge.bottom; ++y)
+            for (int x = edge.left; x < edge.right; ++x)
+                assert(canvas[1 + size_t(y) * width + x] == 0);
+    }
+    printf("luma compose: %lld frames, %lld partial updates and both KOA3 orientations checked\n", frames, partials);
     return 0;
 }

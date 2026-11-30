@@ -7,5 +7,11 @@ LOCAL_SRC_FILES := composer.cpp LumaCompose.cpp ../epdc/Luma.cpp
 LOCAL_SHARED_LIBRARIES := libhardware liblog libcutils libsync
 LOCAL_HEADER_LIBRARIES := libhardware_headers
 LOCAL_CPPFLAGS := -std=c++14 -Wall -Wextra -Werror
-LOCAL_CFLAGS := -DLOG_TAG=\"PW3Composer\" -Wno-missing-field-initializers
+LOCAL_CFLAGS := -Wno-missing-field-initializers
+ifeq ($(TARGET_DEVICE),koa3)
+LOCAL_MODULE := hwcomposer.koa3
+LOCAL_CFLAGS += -DLOG_TAG=\"KOA3Composer\"
+else
+LOCAL_CFLAGS += -DLOG_TAG=\"PW3Composer\"
+endif
 include $(BUILD_SHARED_LIBRARY)
