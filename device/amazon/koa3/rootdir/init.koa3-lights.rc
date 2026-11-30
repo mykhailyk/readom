@@ -1,5 +1,6 @@
 on init
     write /dev/koa3-frontlight-state ""
+    restorecon /dev/koa3-frontlight-state
     chown system system /dev/koa3-frontlight-state
     chmod 0660 /dev/koa3-frontlight-state
 

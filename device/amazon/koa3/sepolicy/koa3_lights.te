@@ -1,0 +1,12 @@
+type sysfs_koa3_brightness, fs_type, sysfs_type;
+type koa3_frontlight_state, file_type;
+type koa3_frontlight_prop, property_type;
+
+# The controller is loaded by separate lights and power service processes.
+allow { hal_light_server hal_power_server } sysfs_koa3_brightness:file rw_file_perms;
+allow { hal_light_server hal_power_server } koa3_frontlight_state:file {
+    open read write getattr setattr lock map
+};
+allow init koa3_frontlight_state:file create_file_perms;
+get_prop(hal_light_server, koa3_frontlight_prop)
+set_prop(system_server, koa3_frontlight_prop)
