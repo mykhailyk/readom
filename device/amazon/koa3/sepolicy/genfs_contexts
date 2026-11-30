@@ -1,0 +1,3 @@
+genfscon sysfs /devices/platform/soc/30800000.aips-bus/30a20000.i2c/i2c-0/0-0036/ti-lmu-backlight.7/backlight/lm3697-bl0/brightness u:object_r:sysfs_koa3_brightness:s0
+genfscon sysfs /devices/platform/soc/30800000.aips-bus/30a20000.i2c/i2c-0/0-0036/ti-lmu-backlight.7/backlight/lm3697-bl1/brightness u:object_r:sysfs_koa3_brightness:s0
+genfscon sysfs /devices/platform/3c.max77796/max77796-bl/backlight/max77796-bl/brightness u:object_r:sysfs_koa3_brightness:s0
