@@ -9,6 +9,9 @@ int main(void) {
     assert(!preinit_release_ok("3.0.35-pw3-android81"));
     assert(strcmp(CONF_PATH, "/koa3-preinit.conf") == 0);
     assert(strcmp(FAT_MOUNT, "/koa3-user") == 0);
+    assert(strcmp(PREINIT_CMDLINE_RDINIT, "rdinit=/koa3-testfile-init") == 0);
+    assert(strcmp(PREINIT_CMDLINE_HARDWARE, "androidboot.hardware=koa3") == 0);
+    assert(strcmp(PREINIT_CMDLINE_INIT_RC, "androidboot.init_rc=/init.koa3-main.rc") == 0);
 #else
     assert(strncmp(PREINIT_CONTRACT, "PW3_", 4) == 0);
     assert(strcmp(PREINIT_DATA_CONF, "/pw3-testdata.conf") == 0);
@@ -16,6 +19,9 @@ int main(void) {
     assert(!preinit_release_ok("4.1.15-lab126"));
     assert(strcmp(CONF_PATH, "/pw3-preinit.conf") == 0);
     assert(strcmp(FAT_MOUNT, "/pw3-user") == 0);
+    assert(strcmp(PREINIT_CMDLINE_RDINIT, "rdinit=/pw3-testfile-init") == 0);
+    assert(strcmp(PREINIT_CMDLINE_HARDWARE, "androidboot.hardware=pw3") == 0);
+    assert(strcmp(PREINIT_CMDLINE_INIT_RC, "androidboot.init_rc=/init.pw3-main.rc") == 0);
 #endif
     assert(!preinit_release_ok(""));
     return 0;

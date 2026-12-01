@@ -4,6 +4,15 @@
 // direct init went with their modes on 2026-10-29, and the two command-line
 // keys that chose between them went with them.
 #include "TestFileFormat.h"
+#include "PreInitProfile.h"
+/* testfile_physical and the FAT mapping below name the PW3 eMMC layout
+ * (mmcblk0, p1-p4, boot0/1; p4 the writable FAT user store at offset 8192).
+ * Nobody has yet read that layout off a KOA3, so a KOA3 entry is refused at
+ * compile time until it has been captured from the device and checked
+ * against these names (docs/KOA3_STORAGE_PREINIT.md). */
+#if defined(KOA3_PREINIT_PROFILE) && !defined(KOA3_GEOMETRY_CONFIRMED)
+#error "KOA3 eMMC geometry not yet captured from the device; see KOA3_STORAGE_PREINIT.md"
+#endif
 #include "TestFileMapper.h"
 #include "FatCrossLink.h"
 #include "SystemStamp.h"
@@ -75,8 +84,8 @@ static bool testfile_recheck_write(const struct config *cfg, const char *device)
 
 static bool testfile_cmdline(const struct config *cfg) {
     char buf[4096], copy[4096], *save = NULL, *p;
-    const char *values[] = {"rdinit=/pw3-testfile-init", "androidboot.hardware=pw3",
-        "androidboot.init_rc=/init.pw3-main.rc"};
+    const char *values[] = {PREINIT_CMDLINE_RDINIT, PREINIT_CMDLINE_HARDWARE,
+        PREINIT_CMDLINE_INIT_RC};
     const char *keys[] = {"rdinit=", "androidboot.hardware=", "androidboot.init_rc="};
     unsigned counts[3] = {0}; unsigned char hash[32]; struct utsname un;
     if (!read_text("/proc/cmdline", buf, sizeof(buf)) ||
