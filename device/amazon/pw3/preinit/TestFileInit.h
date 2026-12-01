@@ -208,7 +208,7 @@ static void testfile_drop_shadowed_apps(void) {
     }
 }
 static const char testfile_contract[] __attribute__((used)) =
-    "PW3_TESTFILE_INIT_V10_DM_CLUSTER_EXTENTS_FAT_RO_KEPT_DATA_SIZED_IMAGES_SYSTEM_STAMP_BACKGROUND_RECHECK_FAT_CROSSLINK_OPTIONAL_REPORT_AREA_IMAGE_OWNS_APP_CODE_THREE_KEY_CMDLINE_NO_PARTITIONING";
+    PREINIT_CONTRACT;
 int main(void) {
     struct config cfg; struct pw3_test_data data; struct statfs root;
     struct stat before, after; uint64_t p4_size = 0, effective, actual;
@@ -235,7 +235,7 @@ int main(void) {
     }
     report(testfile_contract);
     if (!only_pseudo_mounts() || !parse_config(CONF_PATH, &cfg) || !testfile_cmdline(&cfg) ||
-        !read_text("/pw3-testdata.conf", buffer, sizeof(buffer)) || !pw3_test_data_parse(buffer, &data))
+        !read_text(PREINIT_DATA_CONF, buffer, sizeof(buffer)) || !pw3_test_data_parse(buffer, &data))
         stop("testfile configuration or complete command line rejected");
     // Both files must belong to the same dedicated test directory.
     char expected_system[192]; strcpy(expected_system, data.path);
