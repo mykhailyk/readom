@@ -170,7 +170,7 @@ def cpio_bytes(entries: list[Entry]) -> bytes:
     output+=b'\0'*((-len(output))%512)
     return bytes(output)
 
-def verify_ramdisk_fstab(entries: list[Entry]) -> None:
+def verify_ramdisk_fstab(entries: list[Entry], profile: str = "pw3") -> None:
     """Accept only exact reviewed metadata, without autoformat or repair flags.
 
     There is one data arrangement: an extent of the data image on the FAT user
@@ -197,6 +197,13 @@ def verify_ramdisk_fstab(entries: list[Entry]) -> None:
             ['/dev/block/zram0', 'none', 'swap', 'defaults', 'zramsize=268435456,max_comp_streams=-1'],
         ],
     }
+    require(profile in ('pw3', 'koa3'), 'unknown hardware profile')
+    if profile == 'koa3':
+        expected = {'fstab.koa3': [
+            ['/dev/block/dm-1', '/system', 'ext4', 'ro,noload,nodev,noatime', 'wait'],
+            ['/dev/block/dm-2', '/data', 'ext4',
+             'noatime,nosuid,nodev,errors=remount-ro,data=ordered,barrier=1', 'wait,notrim'],
+        ]}
     for entry in entries:
         if not PurePosixPath(entry.name).name.startswith('fstab'):
             continue
