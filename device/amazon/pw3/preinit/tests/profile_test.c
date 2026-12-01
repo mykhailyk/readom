@@ -12,6 +12,9 @@ int main(void) {
     assert(strcmp(PREINIT_CMDLINE_RDINIT, "rdinit=/koa3-testfile-init") == 0);
     assert(strcmp(PREINIT_CMDLINE_HARDWARE, "androidboot.hardware=koa3") == 0);
     assert(strcmp(PREINIT_CMDLINE_INIT_RC, "androidboot.init_rc=/init.koa3-main.rc") == 0);
+    { static const char *n[] = PREINIT_BLOCK_NAMES; assert(sizeof(n) / sizeof(n[0]) == 10);
+      assert(strcmp(n[7], PREINIT_USER_PART) == 0 && strcmp(PREINIT_USER_PART, "mmcblk2p7") == 0);
+      assert(strcmp(PREINIT_DISK, "mmcblk2") == 0 && strcmp(PREINIT_PART_PREFIX, "mmcblk2p") == 0); }
 #else
     assert(strncmp(PREINIT_CONTRACT, "PW3_", 4) == 0);
     assert(strcmp(PREINIT_DATA_CONF, "/pw3-testdata.conf") == 0);
@@ -22,6 +25,8 @@ int main(void) {
     assert(strcmp(PREINIT_CMDLINE_RDINIT, "rdinit=/pw3-testfile-init") == 0);
     assert(strcmp(PREINIT_CMDLINE_HARDWARE, "androidboot.hardware=pw3") == 0);
     assert(strcmp(PREINIT_CMDLINE_INIT_RC, "androidboot.init_rc=/init.pw3-main.rc") == 0);
+    { static const char *n[] = PREINIT_BLOCK_NAMES; assert(sizeof(n) / sizeof(n[0]) == 7);
+      assert(strcmp(PREINIT_USER_PART, "mmcblk0p4") == 0 && strcmp(PREINIT_DISK, "mmcblk0") == 0); }
 #endif
     assert(!preinit_release_ok(""));
     return 0;

@@ -204,9 +204,9 @@ static bool safe_path(const char *s) {
     return true;
 }
 static bool block_name(const char *s) {
-    if (!strcmp(s, "mmcblk0")) return true;
-    if (strncmp(s, "mmcblk0", 7)) return false;
-    s += 7;
+    if (!strcmp(s, PREINIT_DISK)) return true;
+    if (strncmp(s, PREINIT_DISK, strlen(PREINIT_DISK))) return false;
+    s += strlen(PREINIT_DISK);
     if (*s == 'p') ++s;
     else if (!strncmp(s, "boot", 4)) s += 4;
     else if (!strcmp(s, "rpmb")) return true;
@@ -264,7 +264,7 @@ static bool parse_config(const char *path, struct config *cfg) {
             v = &cfg->blocks[cfg->block_count++]; strcpy(v->name, eq);
             if (!decimal(a, &v->sectors) || !v->sectors || v->sectors > INT64_MAX / 512) return false;
             v->has_start = strcmp(b, "-") != 0;
-            if (v->has_start != (strncmp(eq, "mmcblk0p", 8) == 0)) return false;
+            if (v->has_start != (strncmp(eq, PREINIT_PART_PREFIX, strlen(PREINIT_PART_PREFIX)) == 0)) return false;
             if (v->has_start && !decimal(b, &v->start)) return false;
         } else return false;
         if (bit && (cfg->seen & bit)) return false;
@@ -275,8 +275,8 @@ static bool parse_config(const char *path, struct config *cfg) {
     uint64_t disk_size = 0, user_start = 0, user_size = 0;
     for (unsigned i = 0; i < cfg->block_count; ++i) {
         struct block *b = &cfg->blocks[i];
-        if (!strcmp(b->name, "mmcblk0")) { disk = !b->has_start; disk_size = b->sectors; }
-        if (!strcmp(b->name, "mmcblk0p4")) { user = b->has_start; user_start = b->start; user_size = b->sectors; }
+        if (!strcmp(b->name, PREINIT_DISK)) { disk = !b->has_start; disk_size = b->sectors; }
+        if (!strcmp(b->name, PREINIT_USER_PART)) { user = b->has_start; user_start = b->start; user_size = b->sectors; }
     }
     if (!(disk && user && user_start < disk_size && user_size <= disk_size - user_start &&
           cfg->offset < user_size * 512 && (!cfg->sizelimit || cfg->sizelimit <= user_size * 512 - cfg->offset)))
@@ -289,7 +289,7 @@ static bool parse_config(const char *path, struct config *cfg) {
      * a layout that does is not one this port will write to. */
     for (unsigned i = 0; i < cfg->block_count; ++i) {
         struct block *b = &cfg->blocks[i];
-        if (!b->has_start || !strcmp(b->name, "mmcblk0p4"))
+        if (!b->has_start || !strcmp(b->name, PREINIT_USER_PART))
             continue;
         if (b->start < user_start + user_size && user_start < b->start + b->sectors)
             return false;

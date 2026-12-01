@@ -5,14 +5,10 @@
 // keys that chose between them went with them.
 #include "TestFileFormat.h"
 #include "PreInitProfile.h"
-/* testfile_physical and the FAT mapping below name the PW3 eMMC layout
- * (mmcblk0, p1-p4, boot0/1; p4 the writable FAT user store at offset 8192).
- * Nobody has yet read that layout off a KOA3, so a KOA3 entry is refused at
- * compile time until it has been captured from the device and checked
- * against these names (docs/KOA3_STORAGE_PREINIT.md). */
-#if defined(KOA3_PREINIT_PROFILE) && !defined(KOA3_GEOMETRY_CONFIRMED)
-#error "KOA3 eMMC geometry not yet captured from the device; see KOA3_STORAGE_PREINIT.md"
-#endif
+/* The eMMC names come from the profile (PreInitProfile.h); sizes and starts
+ * from the packed configuration. Every partition but the user store must
+ * already be read only when this runs: this entry never sets or clears that
+ * flag, it refuses to start without it. */
 #include "TestFileMapper.h"
 #include "FatCrossLink.h"
 #include "SystemStamp.h"
@@ -103,18 +99,18 @@ static bool testfile_cmdline(const struct config *cfg) {
 static bool testfile_physical(const struct config *cfg) {
     // Never remove an existing read-only protection. The disk and user
     // partition must already be writable; every other observed area is locked.
-    static const char *names[] = {"mmcblk0", "mmcblk0p1", "mmcblk0p2", "mmcblk0p3",
-        "mmcblk0p4", "mmcblk0boot0", "mmcblk0boot1"};
-    if (cfg->block_count != 7) return false;
-    for (unsigned i = 0; i < 7; ++i) {
+    static const char *names[] = PREINIT_BLOCK_NAMES;
+    _Static_assert(sizeof(names) / sizeof(names[0]) == PREINIT_BLOCK_COUNT, "block list");
+    if (cfg->block_count != PREINIT_BLOCK_COUNT) return false;
+    for (unsigned i = 0; i < PREINIT_BLOCK_COUNT; ++i) {
         bool found = false;
-        for (unsigned j = 0; j < 7; ++j) if (!strcmp(names[i], cfg->blocks[j].name)) found = true;
+        for (unsigned j = 0; j < PREINIT_BLOCK_COUNT; ++j) if (!strcmp(names[i], cfg->blocks[j].name)) found = true;
         if (!found) return false;
     }
     DIR *dir = opendir("/sys/class/block"); struct dirent *e; unsigned found = 0; bool ok = true;
     if (!dir) return false;
     while ((e = readdir(dir))) {
-        if (strncmp(e->d_name, "mmcblk0", 7)) continue;
+        if (strncmp(e->d_name, PREINIT_DISK, strlen(PREINIT_DISK))) continue;
         ++found;
         const struct block *expected = NULL;
         for (unsigned i = 0; i < cfg->block_count; ++i)
@@ -126,13 +122,13 @@ static bool testfile_physical(const struct config *cfg) {
             ok = false; continue;
         }
         int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW), value = -1;
-        bool writable = !strcmp(e->d_name, "mmcblk0") || !strcmp(e->d_name, "mmcblk0p4");
+        bool writable = !strcmp(e->d_name, PREINIT_DISK) || !strcmp(e->d_name, PREINIT_USER_PART);
         if (fd < 0 || (!writable && !readonly_fd(fd)) || ioctl(fd, BLKROGET, &value) ||
             value != (writable ? 0 : 1) || !sysnum(e->d_name, "ro", &ro) || ro != (writable ? 0U : 1U)) ok = false;
         if (fd >= 0) close(fd);
     }
     closedir(dir);
-    return ok && found == 7;
+    return ok && found == PREINIT_BLOCK_COUNT;
 }
 static bool testfile_mapped_node(const char *name, unsigned expected_major,
         unsigned expected_minor, uint64_t bytes, bool ro, char path[128]) {
@@ -261,9 +257,9 @@ int main(void) {
         usleep(100000);
     }
     if (!locked) stop("testfile geometry or protected-area state rejected");
-    for (unsigned i = 0; i < cfg.block_count; ++i) if (!strcmp(cfg.blocks[i].name, "mmcblk0p4")) p4_size = cfg.blocks[i].sectors * 512;
+    for (unsigned i = 0; i < cfg.block_count; ++i) if (!strcmp(cfg.blocks[i].name, PREINIT_USER_PART)) p4_size = cfg.blocks[i].sectors * 512;
     effective = cfg.sizelimit ? cfg.sizelimit : p4_size - cfg.offset;
-    if (cfg.offset != 8192 || cfg.sizelimit || !block_node("mmcblk0p4", p4) ||
+    if (cfg.offset != 8192 || cfg.sizelimit || !block_node(PREINIT_USER_PART, p4) ||
         !node_from_sysfs("/sys/class/misc/device-mapper/dev", "/dev/device-mapper", S_IFCHR))
         stop("exact test FAT mapping interface unavailable");
     p4fd = open(p4, O_RDWR | O_CLOEXEC | O_NOFOLLOW);
