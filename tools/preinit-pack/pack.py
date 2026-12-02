@@ -225,6 +225,24 @@ def verify_ramdisk_fstab(entries: list[Entry], profile: str = "pw3") -> None:
         records = [line.split() for line in lines if line.strip() and not line.lstrip().startswith('#')]
         require(records == expected[entry.name], 'ramdisk fstab differs from reviewed profile metadata')
 
+def verify_preinit_entry(entry: Entry, profile: str = "pw3") -> None:
+    """Validate native entry identity only; this does not validate a boot bundle."""
+    require(profile in ('pw3', 'koa3'), 'unknown hardware profile')
+    require(entry.name == profile + '-testfile-init', 'pre-init path differs from hardware profile')
+    require(stat.S_ISREG(entry.mode) and entry.uid == 0 and entry.gid == 0 and
+            entry.mode & 0o100 and not entry.mode & 0o022,
+            'testfile pre-init must be a root-owned executable, not a data file')
+    static_arm_elf(entry.data, 'testfile pre-init')
+    contracts = TESTFILE_CONTRACTS if profile == 'pw3' else tuple(
+        marker.replace(b'PW3_', b'KOA3_', 1) for marker in TESTFILE_CONTRACTS)
+    require(sum(marker in entry.data for marker in contracts) == 1,
+            'testfile pre-init lacks one exact reviewed entry contract')
+    if profile == 'koa3':
+        require(sum(entry.data.count(marker) for marker in contracts) == 1,
+                'KOA3 pre-init contains duplicate native contracts')
+        require(not any(marker in entry.data for marker in TESTFILE_CONTRACTS),
+                'KOA3 pre-init also contains a foreign PW3 contract')
+
 def verify_ramdisk(entries: list[Entry]) -> dict:
     files={e.name:e for e in entries}
     required=['init','default.prop','init.pw3-main.rc','init.pw3.rc','init.pw3.usb.rc','ueventd.pw3.rc','sepolicy']
@@ -232,13 +250,7 @@ def verify_ramdisk(entries: list[Entry]) -> dict:
     static_arm_elf(files['init'].data,'AOSP init')
     require(files['init'].mode & 0o111,'AOSP init is not executable')
     if 'pw3-testfile-init' in files:
-        entry = files['pw3-testfile-init']
-        require(stat.S_ISREG(entry.mode) and entry.uid == 0 and entry.gid == 0 and
-                entry.mode & 0o100 and not entry.mode & 0o022,
-                'testfile pre-init must be a root-owned executable, not a data file')
-        static_arm_elf(entry.data, 'testfile pre-init')
-        require(sum(marker in entry.data for marker in TESTFILE_CONTRACTS) == 1,
-                'testfile pre-init lacks one exact reviewed entry contract')
+        verify_preinit_entry(files['pw3-testfile-init'])
     for folder in ['dev','proc','sys','system']:
         require(folder in files and stat.S_ISDIR(files[folder].mode),f'actual ramdisk lacks directory {folder}')
     props={}
