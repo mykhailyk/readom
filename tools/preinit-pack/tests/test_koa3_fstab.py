@@ -25,3 +25,12 @@ class Koa3FstabTests(unittest.TestCase):
     def test_wrong_hardware_filename(self):
         with self.assertRaises(m.Invalid):
             m.verify_ramdisk_fstab(self.entries(name='fstab.pw3'), 'koa3')
+
+    def test_missing_empty_or_duplicate_fstab(self):
+        for entries in ([], self.entries(b''), self.entries() * 2):
+            with self.assertRaises(m.Invalid):
+                m.verify_ramdisk_fstab(entries, 'koa3')
+    def test_empty_foreign_fstab_rejected(self):
+        entries = self.entries() + self.entries(b'', name='fstab.pw3')
+        with self.assertRaises(m.Invalid):
+            m.verify_ramdisk_fstab(entries, 'koa3')

@@ -199,6 +199,10 @@ def verify_ramdisk_fstab(entries: list[Entry], profile: str = "pw3") -> None:
     }
     require(profile in ('pw3', 'koa3'), 'unknown hardware profile')
     if profile == 'koa3':
+        require('fstab.koa3' in files and files['fstab.koa3'].data.strip(),
+                'KOA3 ramdisk requires nonempty fstab.koa3')
+        require(sum(e.name == 'fstab.koa3' for e in entries) == 1,
+                'KOA3 ramdisk requires exactly one fstab.koa3')
         expected = {'fstab.koa3': [
             ['/dev/block/dm-1', '/system', 'ext4', 'ro,noload,nodev,noatime', 'wait'],
             ['/dev/block/dm-2', '/data', 'ext4',
@@ -209,6 +213,8 @@ def verify_ramdisk_fstab(entries: list[Entry], profile: str = "pw3") -> None:
             continue
         require(stat.S_ISREG(entry.mode) and entry.uid == 0 and entry.gid == 0 and
                 not (entry.mode & 0o022), 'ramdisk fstab must be a root-owned non-writable regular file')
+        if profile == 'koa3':
+            require(entry.name in expected, 'unreviewed KOA3 ramdisk fstab path')
         if not entry.data.strip():
             continue
         require(entry.name in expected, 'unreviewed ramdisk fstab path')
