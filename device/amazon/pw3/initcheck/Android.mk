@@ -16,3 +16,12 @@ LOCAL_CFLAGS := -Wall -Wextra -Werror
 LOCAL_CPPFLAGS := -std=c++14
 LOCAL_INIT_RC := pw3-boot-report.rc
 include $(BUILD_EXECUTABLE)
+
+# Optional candidate; the KOA3 product does not select this gate yet.
+include $(CLEAR_VARS)
+LOCAL_MODULE := koa3-init-check
+LOCAL_SRC_FILES := InitCheck.cpp
+LOCAL_SHARED_LIBRARIES := libbase liblog
+LOCAL_CFLAGS := -Wall -Wextra -Werror -DKOA3_PREINIT_PROFILE
+LOCAL_CPPFLAGS := -std=c++14
+include $(BUILD_EXECUTABLE)

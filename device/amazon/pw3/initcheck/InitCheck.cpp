@@ -3,6 +3,7 @@
 // load modules, arm RTC alarms, enter suspend, or enable unauthenticated ADB.
 #define LOG_TAG "pw3-init-check"
 #include <android-base/properties.h>
+#include "InitCheckProfile.h"
 #include "../epdc/EpdcContract.h"
 #include "../preinit/TestFileFormat.h"
 #include "../preinit/TestFileMapper.h"
@@ -150,14 +151,14 @@ bool CheckAuthentication() {
         ? true : Fail("authenticated, privilege-dropping adbd defaults are required");
 }
 bool CheckTestFileData() {
-    std::ifstream input("/pw3-testdata.conf");
+    std::ifstream input(PREINIT_DATA_CONF);
     std::string text((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
     pw3_test_data config {};
     if (!input || !pw3_test_data_parse(text.c_str(), &config)) return Fail("test data configuration rejected");
     Mount data, fat, system;
     struct stat node {}, file {}, mounted {}, p4 {}, mapped {}, receipt {}, system_file {}, system_node {}, fat_root {};
     struct statvfs fs {};
-    const std::string path = std::string("/pw3-user/") + config.path;
+    const std::string path = std::string(FAT_MOUNT "/") + config.path;
     const auto slash = path.rfind('/');
     const std::string system_path = path.substr(0, slash + 1) + "system.img";
     pw3_file_maps maps {};
@@ -169,7 +170,7 @@ bool CheckTestFileData() {
     if (receipt_fd >= 0) close(receipt_fd);
     if (!receipt_ok || !ReadMount("/data", &data) || data.type != "ext4" || data.source != "/dev/block/dm-2" ||
         HasFlag(data.flags, "ro") || !HasFlag(data.flags, "nosuid") || !HasFlag(data.flags, "nodev") ||
-        !ReadMount("/pw3-user", &fat) || fat.type != "vfat" || fat.source != "/dev/block/dm-0" ||
+        !ReadMount(FAT_MOUNT, &fat) || fat.type != "vfat" || fat.source != "/dev/block/dm-0" ||
         !HasFlag(fat.flags, "ro") || !HasFlag(fat.flags, "nosuid") || !HasFlag(fat.flags, "nodev") || !HasFlag(fat.flags, "noexec") ||
         !ReadMount("/system", &system) || system.type != "ext4" || system.source != "/dev/block/dm-1" ||
         !HasFlag(system.flags, "ro") || !HasFlag(system.flags, "nodev") ||
@@ -180,8 +181,8 @@ bool CheckTestFileData() {
         Stat("/dev/block/dm-2", &node) || !S_ISBLK(node.st_mode) || Stat("/data", &mounted) || mounted.st_dev != node.st_rdev ||
         Stat("/dev/block/dm-1", &system_node) || !S_ISBLK(system_node.st_mode) ||
         Stat("/system", &mounted) || mounted.st_dev != system_node.st_rdev ||
-        Stat("/dev/block/dm-0", &mapped) || !S_ISBLK(mapped.st_mode) || Stat("/pw3-user", &fat_root) || fat_root.st_dev != mapped.st_rdev ||
-        Stat("/dev/block/mmcblk0p4", &p4) || !S_ISBLK(p4.st_mode) ||
+        Stat("/dev/block/dm-0", &mapped) || !S_ISBLK(mapped.st_mode) || Stat(FAT_MOUNT, &fat_root) || fat_root.st_dev != mapped.st_rdev ||
+        Stat(INITCHECK_USER_DEVICE, &p4) || !S_ISBLK(p4.st_mode) ||
         maps.map[PW3_FILE_DATA].device != (uint64_t)file.st_dev ||
         maps.map[PW3_FILE_DATA].inode != (uint64_t)file.st_ino ||
         maps.map[PW3_FILE_SYSTEM].device != (uint64_t)system_file.st_dev ||
@@ -190,7 +191,7 @@ bool CheckTestFileData() {
         statvfs("/data", &fs) || (fs.f_flag & ST_RDONLY) || !fs.f_frsize ||
         fs.f_blocks < (384ULL << 20) / fs.f_frsize || fs.f_blocks > config.size / fs.f_frsize)
         return Fail("test data did not retain its verified file extent and read-only FAT mount");
-    const auto count_text = Read("/sys/class/block/mmcblk0p4/size");
+    const auto count_text = Read(INITCHECK_USER_SIZE);
     std::istringstream count_stream(count_text); uint64_t sectors = 0; char extra;
     bool ok = (count_stream >> sectors) && !(count_stream >> extra) && sectors > 16 && pw3_file_maps_bounds(&maps, sectors);
     int fd = Open("/dev/device-mapper", O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
@@ -238,20 +239,21 @@ bool CheckTestFileData() {
         Read("/sys/class/block/dm-1/size") != std::to_string(maps.map[PW3_FILE_SYSTEM].sectors) ||
         Read("/sys/class/block/dm-2/size") != std::to_string(maps.map[PW3_FILE_DATA].sectors))
         return Fail("a mapped device's read-only flag or size does not match the extent receipt");
-    static const char* names[] = {"mmcblk0", "mmcblk0p1", "mmcblk0p2", "mmcblk0p3", "mmcblk0p4", "mmcblk0boot0", "mmcblk0boot1"};
+    static const char* names[] = PREINIT_BLOCK_NAMES;
+    static_assert(sizeof(names) / sizeof(names[0]) == PREINIT_BLOCK_COUNT, "block profile");
     DIR* dir = opendir("/sys/class/block");
     if (!dir) return Fail("cannot recheck test storage protection");
     unsigned found = 0;
     while (auto* entry = readdir(dir)) {
         const std::string name(entry->d_name);
-        if (name.compare(0, 7, "mmcblk0")) continue;
+        if (name.compare(0, strlen(PREINIT_DISK), PREINIT_DISK)) continue;
         ++found; bool known = false;
         for (const char* expected : names) if (name == expected) known = true;
-        const bool writable = name == "mmcblk0" || name == "mmcblk0p4";
+        const bool writable = name == PREINIT_DISK || name == PREINIT_USER_PART;
         if (!known || Read("/sys/class/block/" + name + "/ro") != (writable ? "0" : "1")) ok = false;
     }
     closedir(dir);
-    return ok && found == 7 ? true : Fail("test storage protected-area state changed");
+    return ok && found == PREINIT_BLOCK_COUNT ? true : Fail("test storage protected-area state changed");
 }
 bool CheckStorage() {
     // One storage arrangement: /system and /data are extents of image files on
@@ -259,8 +261,8 @@ bool CheckStorage() {
      // used to choose between arrangements went with the arrangements they
      // chose, on 2026-10-29; the whole cmdline is still pinned by its sha256
      // (preinit/TestFileInit.h).
-    if (android::base::GetProperty("ro.boot.hardware", "") != "pw3")
-        return Fail("missing explicit PW3 storage profile");
+    if (android::base::GetProperty("ro.boot.hardware", "") != PREINIT_HARDWARE)
+        return Fail("missing explicit hardware storage profile");
     Mount m;
     struct statvfs fs {};
     if (!ReadMount("/proc", &m) || m.type != "proc" ||
@@ -409,10 +411,14 @@ int main(int argc, char** argv) {
     if (argc != 2) return 2;
     const std::string mode(argv[1]);
     if (mode!="storage" && mode!="usb" && mode!="interfaces") return 2;
+#ifdef KOA3_PREINIT_PROFILE
+    // The PW3 EPDC/USB interface checks are not KOA3 hardware evidence.
+    if (mode != "storage") { Fail("KOA3 non-storage interface gate is not ported"); return 1; }
+#endif
     const bool ok = mode=="storage" ? CheckStorage() : mode=="usb" ? CheckUsb() : CheckInterfaces();
-    if (!ok) { android::base::SetProperty("sys.pw3.init_error",mode); return 1; }
-    const char* ready = mode=="storage" ? "sys.pw3.storage_ready" :
-        mode=="usb" ? "sys.pw3.ffs_ready" : "sys.pw3.hardware_ready";
+    if (!ok) { android::base::SetProperty(INITCHECK_PROPERTY_PREFIX "init_error",mode); return 1; }
+    const char* ready = mode=="storage" ? INITCHECK_PROPERTY_PREFIX "storage_ready" :
+        mode=="usb" ? INITCHECK_PROPERTY_PREFIX "ffs_ready" : INITCHECK_PROPERTY_PREFIX "hardware_ready";
     if (!android::base::SetProperty(ready, "1")) { Report("cannot publish verified initialization state"); return 1; }
     Report("interface-presence contract verified for "+mode+"; hardware behavior remains untested");
     return 0;
