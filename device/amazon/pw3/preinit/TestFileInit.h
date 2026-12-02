@@ -437,7 +437,10 @@ int main(void) {
              * read it (report_stop in PreInit.c). The checks that follow are
              * the ones a tap can act on -- the system image's own hash first of
              * all -- which is why this is set at the mapping and not earlier. */
-            snprintf(report_node, sizeof(report_node), "%s", reportnode);
+            size_t report_length = strlen(reportnode);
+            if (report_length >= sizeof(report_node))
+                stop("mapped report node path is too long");
+            memcpy(report_node, reportnode, report_length + 1);
         }
         close(reportfd); reportfd = -1;
     }
