@@ -7,7 +7,7 @@ used to live here packed the ram_boot=1 pre-init, and went with that mode on
 inspect-system-image.py and the smoke tools read it for.
 """
 from __future__ import annotations
-import gzip, hashlib, io, stat, struct
+import gzip, hashlib, io, stat, struct, re
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
@@ -224,6 +224,76 @@ def verify_ramdisk_fstab(entries: list[Entry], profile: str = "pw3") -> None:
             raise Invalid('ramdisk fstab must be ASCII') from error
         records = [line.split() for line in lines if line.strip() and not line.lstrip().startswith('#')]
         require(records == expected[entry.name], 'ramdisk fstab differs from reviewed profile metadata')
+
+def verify_rc_imports(entries: list[Entry], root: str, properties: dict[str, str]) -> dict:
+    """Fail-closed archive import closure; not Android command/service validation.
+
+    No host paths are opened and no symlink is followed. Property values are
+    explicit test/package inputs, not inferred from the machine running this.
+    """
+    files = {e.name: e for e in entries}
+    require(len(files) == len(entries), 'duplicate ramdisk paths in import graph')
+    graph, active = {}, set()
+
+    def path_name(path):
+        require(path.startswith('/') and not path.startswith('//'), 'import must be absolute')
+        name = path[1:]
+        require(name and str(PurePosixPath(name)) == name and '..' not in PurePosixPath(name).parts,
+                'non-canonical import path')
+        require(re.fullmatch(r'[A-Za-z0-9_./-]+', path), 'unsupported import path syntax')
+        return name
+
+    def expand(path):
+        def value(match):
+            key = match.group(1)
+            require(key in properties, 'unresolved import property: ' + key)
+            result = properties[key]
+            require(isinstance(result, str) and re.fullmatch(r'[A-Za-z0-9_.-]+', result),
+                    'unsafe import property value: ' + key)
+            return result
+        return re.sub(r'\$\{([^}]+)\}', value, path)
+
+    def visit(path, depth=0):
+        name = path_name(path)
+        require(depth <= 32 and len(graph) < 512, 'import graph exceeds reviewed limits')
+        require(path not in active, 'cyclic rc import')
+        if path in graph:
+            return
+        for parent in PurePosixPath(name).parents:
+            if parent.as_posix() == '.':
+                continue
+            directory = files.get(parent.as_posix())
+            require(directory is not None and stat.S_ISDIR(directory.mode) and
+                    directory.uid == 0 and directory.gid == 0 and not directory.mode & 0o022,
+                    'missing or untrusted rc import parent: /' + parent.as_posix())
+        entry = files.get(name)
+        require(entry is not None, 'missing rc import: ' + path)
+        require(entry.uid == 0 and entry.gid == 0 and not entry.mode & 0o022,
+                'untrusted rc import metadata')
+        require(stat.S_ISREG(entry.mode) or stat.S_ISDIR(entry.mode), 'rc import cannot be a symlink/device')
+        active.add(path)
+        targets = []
+        if stat.S_ISDIR(entry.mode):
+            targets = ['/' + n for n in sorted(files)
+                       if PurePosixPath(n).parent.as_posix() == name and n.endswith('.rc')]
+        else:
+            try:
+                text = entry.data.decode('utf-8')
+            except UnicodeDecodeError as error:
+                raise Invalid('rc import file must be UTF-8') from error
+            for line in text.splitlines():
+                line = line.split('#', 1)[0].strip()
+                if re.match(r'^import(?:\s|$)', line):
+                    words = line.split()
+                    require(len(words) == 2, 'import requires exactly one path')
+                    targets.append(expand(words[1]))
+        graph[path] = targets
+        for target in targets:
+            visit(target, depth + 1)
+        active.remove(path)
+
+    visit(root)
+    return graph
 
 def verify_preinit_entry(entry: Entry, profile: str = "pw3") -> None:
     """Validate native entry identity only; this does not validate a boot bundle."""
