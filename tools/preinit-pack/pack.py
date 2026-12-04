@@ -327,7 +327,104 @@ def verify_preinit_entry(entry: Entry, profile: str = "pw3") -> None:
         require(not any(marker in entry.data for marker in TESTFILE_CONTRACTS),
                 'KOA3 pre-init also contains a foreign PW3 contract')
 
-def verify_ramdisk(entries: list[Entry]) -> dict:
+def verify_koa3_ramdisk(entries: list[Entry], expected_hashes: dict[str, str] | None) -> dict:
+    """Validate the complete pre-configuration archive against reviewed input hashes.
+
+    Configuration/extent assembly and native runtime checks are separate gates.
+    Hashes must come from the caller's audited input receipts, not this archive.
+    """
+    files = {e.name: e for e in entries}
+    require(len(files) == len(entries), 'duplicate KOA3 ramdisk paths')
+    regular = {e.name for e in entries if stat.S_ISREG(e.mode)}
+    require(expected_hashes is not None and set(expected_hashes) == regular,
+            'KOA3 ramdisk requires a complete reviewed regular-file hash manifest')
+    links = {'bugreports': b'/data/user_de/0/com.android.shell/files/bugreports',
+             'cache': b'/data/cache', 'charger': b'/sbin/charger', 'd': b'/sys/kernel/debug',
+             'etc': b'/system/etc', 'sbin/ueventd': b'../init', 'sbin/watchdogd': b'../init',
+             'sdcard': b'/storage/self/primary', 'vendor': b'/system/vendor'}
+    for entry in entries:
+        name = entry.name
+        require(entry.uid == 0 and entry.gid == 0 and not entry.mode & 0o7000,
+                'untrusted KOA3 ramdisk owner or special mode')
+        if stat.S_ISLNK(entry.mode):
+            require(name in links and entry.data == links[name], 'unreviewed KOA3 ramdisk symlink')
+        elif stat.S_ISDIR(entry.mode):
+            require(not entry.data and (not entry.mode & 0o022 or
+                    (name == 'data' and entry.mode & 0o777 == 0o771)), 'unsafe KOA3 directory')
+        elif stat.S_ISREG(entry.mode):
+            require(not entry.mode & 0o022, 'writable KOA3 ramdisk file')
+        else:
+            require(name in dict((n, (a, b)) for n, a, b in LOG_NODES), 'unreviewed KOA3 device node')
+        require(name and re.fullmatch(r'[A-Za-z0-9_./@+-]+', name) and not name.startswith('/') and str(PurePosixPath(name)) == name and
+                '..' not in PurePosixPath(name).parts and '\x00' not in name,
+                'non-canonical KOA3 ramdisk path')
+        if stat.S_ISREG(entry.mode):
+            require(hashlib.sha256(entry.data).hexdigest() == expected_hashes[name],
+                    'changed KOA3 ramdisk input: ' + name)
+    required = ('init', 'default.prop', 'init.koa3-main.rc', 'init.koa3-storage.rc',
+                'init.koa3.rc', 'ueventd.koa3.rc', 'fstab.koa3', 'sepolicy',
+                'plat_file_contexts', 'nonplat_file_contexts',
+                'plat_property_contexts', 'nonplat_property_contexts',
+                'koa3-testfile-init', 'koa3-init-check')
+    for name in required:
+        e = files.get(name)
+        require(e is not None and stat.S_ISREG(e.mode) and e.data and
+                e.uid == 0 and e.gid == 0 and not e.mode & 0o7022,
+                'missing or unsafe KOA3 ramdisk input: ' + name)
+    for name in ('dev', 'proc', 'sys', 'system'):
+        e = files.get(name)
+        require(e is not None and stat.S_ISDIR(e.mode) and e.uid == 0 and e.gid == 0 and
+                not e.mode & 0o7022, 'missing or unsafe KOA3 ramdisk directory: ' + name)
+    for name in ('init', 'koa3-init-check'):
+        require(files[name].mode & 0o100, name + ' is not owner-executable')
+        static_arm_elf(files[name].data, name)
+    verify_preinit_entry(files['koa3-testfile-init'], 'koa3')
+    helper = files['koa3-init-check'].data
+    for marker in (b'/koa3-testdata.conf', b'sys.koa3.storage_ready', b'sys.koa3.hardware_ready'):
+        require(marker in helper, 'storage verifier lacks the KOA3 profile')
+    require(not any(name.startswith(('init.pw3', 'ueventd.pw3', 'fstab.pw3')) or
+                    name == 'pw3-testfile-init' for name in files), 'foreign PW3 ramdisk entry')
+    props = {}
+    for line in files['default.prop'].data.decode().splitlines():
+        if '=' in line and not line.lstrip().startswith('#'):
+            key, value = line.split('=', 1)
+            props.setdefault(key.strip(), []).append(value.strip())
+    for key in ('ro.secure', 'ro.adb.secure'):
+        require(props.get(key) == ['1'], 'KOA3 ramdisk requires exactly one ' + key + '=1')
+    main = files['init.koa3-main.rc'].data.decode()
+    require('import /init.koa3-storage.rc' in main and 'import /init.koa3.rc' in main,
+            'KOA3 main rc lacks its reviewed imports')
+    require('init.koa3.usb.rc' not in main, 'KOA3 USB setup is not ported')
+    routes = 0
+    for block in re.split(r'(?=^on |^service )', main, flags=re.M):
+        if re.search(r'^    (class_start (main|late_start)|start zygote\b|start zygote_secondary\b)', block, re.M):
+            header = block.splitlines()[0]
+            require(header.startswith('on ') and all('property:sys.koa3.' + gate + '=1' in header
+                    for gate in ('storage_ready', 'hardware_ready')), 'ungated KOA3 framework route')
+            routes += 1
+    require(routes > 0, 'KOA3 main rc lacks reviewed framework startup routes')
+    storage = files['init.koa3-storage.rc'].data.decode()
+    for line in ('restorecon /koa3-init-check',
+                 'service koa3-init-check /koa3-init-check storage',
+                 'service koa3-interface-check /koa3-init-check interfaces'):
+        require(line in storage, 'KOA3 storage verifier ramdisk contract missing')
+    require(not re.search(r'^\s*setprop sys\.koa3\.(storage_ready|hardware_ready) 1\s*$', storage, re.M),
+            'KOA3 rc cannot assert verifier success')
+    require(len(files['sepolicy'].data) >= 4 and struct.unpack_from('<I', files['sepolicy'].data)[0] == 0xf97cff8c,
+            'KOA3 SELinux policy magic missing')
+    require(b'/koa3-init-check u:object_r:koa3_init_check_exec:s0' in files['nonplat_file_contexts'].data,
+            'KOA3 ramdisk verifier SELinux label missing')
+    verify_ramdisk_fstab(entries, 'koa3')
+    verify_log_nodes(entries)
+    require(not {'koa3-preinit.conf', 'koa3-testdata.conf', 'pw3-preinit.conf', 'pw3-testmap.bin'} & files.keys(),
+            'ramdisk contains bundle-specific configuration or extent receipt')
+    return files
+
+
+def verify_ramdisk(entries: list[Entry], profile: str = 'pw3', *, expected_hashes: dict[str, str] | None = None) -> dict:
+    require(profile in ('pw3', 'koa3'), 'unknown hardware profile')
+    if profile == 'koa3':
+        return verify_koa3_ramdisk(entries, expected_hashes)
     files={e.name:e for e in entries}
     required=['init','default.prop','init.pw3-main.rc','init.pw3.rc','init.pw3.usb.rc','ueventd.pw3.rc','sepolicy']
     for name in required:require(name in files and stat.S_ISREG(files[name].mode) and files[name].data, f'actual built ramdisk lacks {name}')
