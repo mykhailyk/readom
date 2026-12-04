@@ -225,10 +225,11 @@ def verify_ramdisk_fstab(entries: list[Entry], profile: str = "pw3") -> None:
         records = [line.split() for line in lines if line.strip() and not line.lstrip().startswith('#')]
         require(records == expected[entry.name], 'ramdisk fstab differs from reviewed profile metadata')
 
-def verify_rc_imports(entries: list[Entry], root: str, properties: dict[str, str]) -> dict:
+def verify_rc_imports(entries: list[Entry], root: str, properties: dict[str, str],
+                      vendor_alias: bool = False) -> dict:
     """Fail-closed archive import closure; not Android command/service validation.
 
-    No host paths are opened and no symlink is followed. Property values are
+    No host paths are opened. Only the explicit pinned vendor alias may resolve. Property values are
     explicit test/package inputs, not inferred from the machine running this.
     """
     files = {e.name: e for e in entries}
@@ -240,7 +241,7 @@ def verify_rc_imports(entries: list[Entry], root: str, properties: dict[str, str
         name = path[1:]
         require(name and str(PurePosixPath(name)) == name and '..' not in PurePosixPath(name).parts,
                 'non-canonical import path')
-        require(re.fullmatch(r'[A-Za-z0-9_./-]+', path), 'unsupported import path syntax')
+        require(re.fullmatch(r'[A-Za-z0-9_./@+-]+', path), 'unsupported import path syntax')
         return name
 
     def expand(path):
@@ -253,8 +254,21 @@ def verify_rc_imports(entries: list[Entry], root: str, properties: dict[str, str
             return result
         return re.sub(r'\$\{([^}]+)\}', value, path)
 
+    def trusted(entry, name):
+        # Pinned system/vendor directories are root:shell 0755; shell cannot write.
+        group_ok = entry.gid == 0 or (vendor_alias and stat.S_ISDIR(entry.mode) and
+                   (name == 'system/vendor' or name.startswith('system/vendor/')) and entry.gid == 2000)
+        return entry.uid == 0 and group_ok and not entry.mode & 0o022
+
     def visit(path, depth=0):
         name = path_name(path)
+        if vendor_alias and (path == '/vendor' or path.startswith('/vendor/')):
+            alias = files.get('vendor')
+            require(alias is not None and stat.S_ISLNK(alias.mode) and alias.uid == 0 and alias.gid == 0
+                    and alias.data == b'/system/vendor', 'unreviewed vendor alias')
+            require(not any(n.startswith('vendor/') for n in files), 'archive shadows vendor alias')
+            path = '/system/vendor' + path[len('/vendor'):]
+            name = path_name(path)
         require(depth <= 32 and len(graph) < 512, 'import graph exceeds reviewed limits')
         require(path not in active, 'cyclic rc import')
         if path in graph:
@@ -264,12 +278,11 @@ def verify_rc_imports(entries: list[Entry], root: str, properties: dict[str, str
                 continue
             directory = files.get(parent.as_posix())
             require(directory is not None and stat.S_ISDIR(directory.mode) and
-                    directory.uid == 0 and directory.gid == 0 and not directory.mode & 0o022,
+                    trusted(directory, parent.as_posix()),
                     'missing or untrusted rc import parent: /' + parent.as_posix())
         entry = files.get(name)
         require(entry is not None, 'missing rc import: ' + path)
-        require(entry.uid == 0 and entry.gid == 0 and not entry.mode & 0o022,
-                'untrusted rc import metadata')
+        require(trusted(entry, name), 'untrusted rc import metadata')
         require(stat.S_ISREG(entry.mode) or stat.S_ISDIR(entry.mode), 'rc import cannot be a symlink/device')
         active.add(path)
         targets = []

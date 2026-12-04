@@ -38,3 +38,19 @@ class ImportTests(unittest.TestCase):
     def test_import_cannot_traverse_a_symlink_parent(self):
         entries=[file('main.rc','import /etc/a.rc'),file('etc',mode=stat.S_IFLNK|0o777),file('etc/a.rc')]
         with self.assertRaises(m.Invalid): self.verify(entries)
+
+    def test_reviewed_vendor_alias_only_when_explicit(self):
+        entries=[file('main.rc','import /vendor/a.rc'),file('vendor','/system/vendor',stat.S_IFLNK|0o644),file('system',mode=stat.S_IFDIR|0o755),file('system/vendor',mode=stat.S_IFDIR|0o755),file('system/vendor/a.rc')]
+        with self.assertRaises(m.Invalid): self.verify(entries)
+        entries[3].gid=2000  # Reviewed root:shell, non-writable vendor directory.
+        graph=m.verify_rc_imports(entries,'/main.rc',{},vendor_alias=True)
+        self.assertIn('/system/vendor/a.rc',graph)
+        entries[1].data=b'/outside'
+        with self.assertRaises(m.Invalid): m.verify_rc_imports(entries,'/main.rc',{},vendor_alias=True)
+    def test_alias_shadow_entry_refused(self):
+        entries=[file('main.rc','import /vendor/a.rc'),file('vendor','/system/vendor',stat.S_IFLNK|0o644),file('system',mode=stat.S_IFDIR|0o755),file('system/vendor',mode=stat.S_IFDIR|0o755),file('system/vendor/a.rc'),file('vendor/a.rc')]
+        with self.assertRaisesRegex(m.Invalid,'shadows vendor alias'): m.verify_rc_imports(entries,'/main.rc',{},vendor_alias=True)
+
+    def test_hal_version_paths(self):
+        graph=self.verify([file('main.rc','import /android.hardware.light@2.0-service.rc'),file('android.hardware.light@2.0-service.rc')])
+        self.assertIn('/android.hardware.light@2.0-service.rc',graph)
