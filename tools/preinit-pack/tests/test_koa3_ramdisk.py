@@ -39,6 +39,15 @@ class RamdiskTests(unittest.TestCase):
     def test_complete_metadata(self):
         self.assertIn('koa3-init-check', self.verify(fixture()))
 
+    def test_usb_comment_is_not_an_import(self):
+        entries = fixture()
+        main = next(e for e in entries if e.name == 'init.koa3-main.rc')
+        main.data += b'    # legacy init.koa3.usb.rc is disabled\n'
+        self.verify(entries)
+        main.data += b'import /init.koa3.usb.rc\n'
+        with self.assertRaisesRegex(m.Invalid, 'USB'):
+            self.verify(entries)
+
     def test_requires_explicit_manifest(self):
         with self.assertRaisesRegex(m.Invalid, 'manifest'):
             m.verify_ramdisk(fixture(), 'koa3')

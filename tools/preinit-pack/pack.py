@@ -396,7 +396,8 @@ def verify_koa3_ramdisk(entries: list[Entry], expected_hashes: dict[str, str] | 
     main = files['init.koa3-main.rc'].data.decode()
     require('import /init.koa3-storage.rc' in main and 'import /init.koa3.rc' in main,
             'KOA3 main rc lacks its reviewed imports')
-    require('init.koa3.usb.rc' not in main, 'KOA3 USB setup is not ported')
+    require(not re.search(r'^\s*import\s+/init\.koa3\.usb\.rc(?:\s|$)', main, re.M),
+            'KOA3 USB setup is not ported')
     routes = 0
     for block in re.split(r'(?=^on |^service )', main, flags=re.M):
         if re.search(r'^    (class_start (main|late_start)|start zygote\b|start zygote_secondary\b)', block, re.M):
