@@ -78,16 +78,16 @@ static bool testfile_recheck_write(const struct config *cfg, const char *device)
     return ok;
 }
 
-static bool testfile_cmdline(const struct config *cfg) {
-    char buf[4096], copy[4096], *save = NULL, *p;
+static bool testfile_cmdline_values(const struct config *cfg, const char *text, const char *release) {
+    char copy[4096], *save = NULL, *p;
     const char *values[] = {PREINIT_CMDLINE_RDINIT, PREINIT_CMDLINE_HARDWARE,
         PREINIT_CMDLINE_INIT_RC};
     const char *keys[] = {"rdinit=", "androidboot.hardware=", "androidboot.init_rc="};
-    unsigned counts[3] = {0}; unsigned char hash[32]; struct utsname un;
-    if (!read_text("/proc/cmdline", buf, sizeof(buf)) ||
-        !SHA256((const unsigned char *)buf, strlen(buf), hash) || memcmp(hash, cfg->cmdline_sha, 32) ||
-        uname(&un) || strcmp(un.release, cfg->release)) return false;
-    strcpy(copy, buf);
+    unsigned counts[3] = {0}; unsigned char hash[32];
+    if (!text || !release || strlen(text) >= sizeof(copy) ||
+        !SHA256((const unsigned char *)text, strlen(text), hash) || memcmp(hash, cfg->cmdline_sha, 32) ||
+        strcmp(release, cfg->release)) return false;
+    strcpy(copy, text);
     for (p = strtok_r(copy, " \t", &save); p; p = strtok_r(NULL, " \t", &save))
         for (unsigned i = 0; i < 3; ++i) if (!strncmp(p, keys[i], strlen(keys[i]))) {
             if (strcmp(p, values[i])) return false;
@@ -95,6 +95,11 @@ static bool testfile_cmdline(const struct config *cfg) {
         }
     for (unsigned i = 0; i < 3; ++i) if (counts[i] != 1) return false;
     return true;
+}
+static bool testfile_cmdline(const struct config *cfg) {
+    char text[4096]; struct utsname un;
+    return read_text("/proc/cmdline", text, sizeof(text)) && uname(&un) == 0 &&
+        testfile_cmdline_values(cfg, text, un.release);
 }
 static bool testfile_physical(const struct config *cfg) {
     // Never remove an existing read-only protection. The disk and user
