@@ -7,6 +7,7 @@ on init
     setprop sys.koa3.init_error none
 
 on fs
+    restorecon /koa3-init-check
     restorecon /koa3-preinit.conf
     restorecon /koa3-testdata.conf
     restorecon /pw3-testmap.bin
@@ -17,14 +18,14 @@ on koa3-verify-storage
 on koa3-verify-hardware
     exec_start koa3-interface-check
 
-service koa3-init-check /system/bin/koa3-init-check storage
+service koa3-init-check /koa3-init-check storage
     user root
     group root
     disabled
     oneshot
 
 # This mode currently refuses until the KOA3 interface checks are ported.
-service koa3-interface-check /system/bin/koa3-init-check interfaces
+service koa3-interface-check /koa3-init-check interfaces
     user root
     group root graphics
     disabled
