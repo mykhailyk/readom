@@ -391,6 +391,8 @@ def verify_koa3_ramdisk(entries: list[Entry], expected_hashes: dict[str, str] | 
             props.setdefault(key.strip(), []).append(value.strip())
     for key in ('ro.secure', 'ro.adb.secure'):
         require(props.get(key) == ['1'], 'KOA3 ramdisk requires exactly one ' + key + '=1')
+    for gate in ('storage_ready', 'hardware_ready'):
+        require(props.get('sys.koa3.' + gate, []) in ([], ['0']), 'KOA3 readiness cannot be preset')
     main = files['init.koa3-main.rc'].data.decode()
     require('import /init.koa3-storage.rc' in main and 'import /init.koa3.rc' in main,
             'KOA3 main rc lacks its reviewed imports')

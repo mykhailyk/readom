@@ -84,6 +84,7 @@ class RamdiskTests(unittest.TestCase):
             ('init.koa3-storage.rc', b'/koa3-init-check storage', b'/system/bin/koa3-init-check storage'),
             ('koa3-init-check', b'sys.koa3.storage_ready', b'sys.pw3.storage_ready'),
             ('default.prop', b'ro.adb.secure=1', b'ro.adb.secure=0'),
+            ('default.prop', b'ro.secure=1', b'ro.secure=1\nsys.koa3.hardware_ready=1'),
             ('nonplat_file_contexts', b'koa3_init_check_exec', b'rootfs'),
         ):
             entries = fixture()
