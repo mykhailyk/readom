@@ -321,6 +321,7 @@ def verify_preinit_entry(entry: Entry, profile: str = "pw3") -> None:
     require(sum(marker in entry.data for marker in contracts) == 1,
             'testfile pre-init lacks one exact reviewed entry contract')
     if profile == 'koa3':
+        require(not entry.mode & 0o7000, 'KOA3 pre-init has unsafe special permission bits')
         require(sum(entry.data.count(marker) for marker in contracts) == 1,
                 'KOA3 pre-init contains duplicate native contracts')
         require(not any(marker in entry.data for marker in TESTFILE_CONTRACTS),

@@ -43,6 +43,13 @@ class EntryTests(unittest.TestCase):
             with self.subTest(change=change), self.assertRaises(m.Invalid):
                 m.verify_preinit_entry(e, 'koa3')
 
+    def test_special_permission_bits_refused(self):
+        for bit in (stat.S_ISUID, stat.S_ISGID, stat.S_ISVTX):
+            e = entry()
+            e.mode |= bit
+            with self.subTest(bit=oct(bit)), self.assertRaises(m.Invalid):
+                m.verify_preinit_entry(e, 'koa3')
+
     def test_duplicate_koa3_marker_refused(self):
         marker = m.CURRENT_TESTFILE_CONTRACT.replace(b'PW3_', b'KOA3_', 1)
         with self.assertRaises(m.Invalid):
