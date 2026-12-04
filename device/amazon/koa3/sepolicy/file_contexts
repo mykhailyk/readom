@@ -1,1 +1,8 @@
 /dev/koa3-frontlight-state u:object_r:koa3_frontlight_state:s0
+/system/bin/koa3-init-check u:object_r:koa3_init_check_exec:s0
+/koa3-preinit\.conf u:object_r:koa3_preinit_config_file:s0
+/koa3-testdata\.conf u:object_r:koa3_preinit_config_file:s0
+# Shared on-disk receipt format/path is still used by both native entries.
+/pw3-testmap\.bin u:object_r:koa3_preinit_config_file:s0
+/dev/block/mmcblk2p7 u:object_r:koa3_user_block_device:s0
+/dev/block/dm-3 u:object_r:koa3_report_block_device:s0

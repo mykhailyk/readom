@@ -1,2 +1,7 @@
 persist.sys.koa3.warmth u:object_r:koa3_frontlight_prop:s0
 persist.sys.koa3.night_light u:object_r:koa3_frontlight_prop:s0
+sys.koa3.storage_ready u:object_r:koa3_boot_prop:s0
+sys.koa3.hardware_ready u:object_r:koa3_boot_prop:s0
+sys.koa3.ffs_ready u:object_r:koa3_boot_prop:s0
+sys.koa3.init_error u:object_r:koa3_boot_prop:s0
+sys.koa3.framework_started u:object_r:koa3_boot_prop:s0

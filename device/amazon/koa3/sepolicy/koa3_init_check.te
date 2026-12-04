@@ -1,0 +1,37 @@
+# Candidate storage verifier. The product does not select its executable yet.
+type koa3_init_check, domain;
+typeattribute koa3_init_check coredomain;
+type koa3_init_check_exec, exec_type, file_type;
+type koa3_preinit_config_file, file_type;
+type koa3_boot_prop, property_type;
+type koa3_user_block_device, dev_type;
+type koa3_report_block_device, dev_type;
+init_daemon_domain(koa3_init_check)
+
+get_prop(koa3_init_check, default_prop)
+get_prop(koa3_init_check, system_prop)
+set_prop(koa3_init_check, koa3_boot_prop)
+set_prop(init, koa3_boot_prop)
+allow koa3_init_check proc:dir search;
+allow koa3_init_check proc:file r_file_perms;
+r_dir_file(koa3_init_check, sysfs)
+allow koa3_init_check { system_data_file cache_file }:dir { search getattr };
+allow koa3_init_check zygote_exec:file getattr;
+allow koa3_init_check koa3_preinit_config_file:file r_file_perms;
+allow koa3_init_check vfat:dir { search getattr };
+allow koa3_init_check vfat:file getattr;
+allow koa3_init_check block_device:dir search;
+allow koa3_init_check { koa3_user_block_device koa3_report_block_device dm_device }:blk_file getattr;
+allow koa3_init_check kmsg_device:chr_file { open write };
+# Linux 4.1 requires SYS_ADMIN for DM queries; only status/table-status pass.
+allow koa3_init_check self:capability sys_admin;
+allow koa3_init_check dm_device:chr_file { open read ioctl };
+allowxperm koa3_init_check dm_device:chr_file ioctl { 0xfd07 0xfd0c };
+
+# Keep the verifier unable to mount, mutate a raw device/config, or load modules.
+neverallow koa3_init_check fs_type:filesystem { mount remount unmount };
+neverallow koa3_init_check dev_type:blk_file { open read write append ioctl };
+neverallow koa3_init_check koa3_preinit_config_file:file { create write append unlink setattr rename };
+neverallow koa3_init_check self:capability { sys_module sys_rawio };
+neverallow { domain -init -koa3_init_check } koa3_boot_prop:property_service set;
+neverallowxperm koa3_init_check dm_device:chr_file ioctl ~{ 0xfd07 0xfd0c };
