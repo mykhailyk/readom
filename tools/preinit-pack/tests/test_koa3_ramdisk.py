@@ -106,3 +106,43 @@ class RamdiskTests(unittest.TestCase):
         for profile in ('pw3', 'unknown'):
             with self.subTest(profile=profile), self.assertRaises(m.Invalid):
                 m.verify_ramdisk(fixture(), profile, expected_hashes=manifest(fixture()))
+
+
+class ConfiguredTests(unittest.TestCase):
+    def inputs(self):
+        config={'koa3-preinit.conf': b'externally-validated-config', 'koa3-testdata.conf': b'externally-validated-data'}
+        return fixture()+[m.Entry(n,stat.S_IFREG|0o400,data=d) for n,d in config.items()],config
+
+    def verify(self,entries,configuration,hashes=None):
+        return m.verify_configured_koa3_ramdisk(entries,configuration=configuration,
+                                               expected_hashes=manifest(entries) if hashes is None else hashes)
+
+    def test_exact_explicit_inputs(self):
+        entries,config=self.inputs()
+        self.verify(entries,config)
+        with self.assertRaises(m.Invalid): m.verify_ramdisk(entries,'koa3',expected_hashes=manifest(entries))
+
+    def test_no_runtime_receipt_or_foreign_profile(self):
+        for name in ('pw3-testmap.bin','pw3-preinit.conf','pw3-testfile-init'):
+            entries,config=self.inputs()
+            with self.subTest(name=name),self.assertRaises(m.Invalid):
+                self.verify(entries+[m.Entry(name,stat.S_IFREG|0o400,data=b'forbidden')],config)
+
+    def test_bad_metadata_duplicates_paths_and_changed_inputs(self):
+        for change in ('writable','executable','owner','group','symlink','duplicate','path','changed','hash'):
+            entries,config=self.inputs();e=entries[-1];hashes=manifest(entries)
+            if change=='writable':e.mode=stat.S_IFREG|0o600
+            if change=='executable':e.mode=stat.S_IFREG|0o500
+            if change=='owner':e.uid=1000
+            if change=='group':e.gid=1000
+            if change=='symlink':e.mode=stat.S_IFLNK|0o400
+            if change=='duplicate':entries.append(e)
+            if change=='path':e.name='../koa3-testdata.conf'
+            if change=='changed':e.data+=b'changed'
+            if change=='hash':hashes[e.name]='0'*64
+            with self.subTest(change=change),self.assertRaises(m.Invalid):self.verify(entries,config,hashes)
+
+    def test_missing_or_ambiguous_external_inputs(self):
+        entries,config=self.inputs()
+        for bad in ({},{'koa3-preinit.conf':b'x'},dict(config,foreign=b'x'),dict(config,**{'koa3-testdata.conf':b''})):
+            with self.subTest(bad=bad),self.assertRaises(m.Invalid):self.verify(entries,bad)

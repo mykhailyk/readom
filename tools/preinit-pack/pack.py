@@ -424,6 +424,32 @@ def verify_koa3_ramdisk(entries: list[Entry], expected_hashes: dict[str, str] | 
     return files
 
 
+def verify_configured_koa3_ramdisk(entries: list[Entry], *, expected_hashes: dict[str, str],
+                                   configuration: dict[str, bytes]) -> dict:
+    """Bind exact externally validated config bytes; never accept a runtime map.
+
+    Callers must independently validate configuration against native parsers,
+    intended cmdline, kernel release, image identity and captured geometry.
+    This structural check alone does not prove those runtime contracts.
+    """
+    names = {'koa3-preinit.conf', 'koa3-testdata.conf'}
+    require(set(configuration) == names and all(isinstance(v, bytes) and v for v in configuration.values()),
+            'configured KOA3 profile requires both explicit configuration inputs')
+    files = {e.name: e for e in entries}
+    require(len(files) == len(entries), 'duplicate configured KOA3 paths')
+    regular = {e.name for e in entries if stat.S_ISREG(e.mode)}
+    require(set(expected_hashes) == regular, 'configured KOA3 manifest is incomplete')
+    for name in names:
+        e = files.get(name)
+        require(e is not None and e.mode == stat.S_IFREG | 0o400 and e.uid == e.gid == 0,
+                'unsafe or missing KOA3 configuration metadata')
+        require(e.data == configuration[name] and hashlib.sha256(e.data).hexdigest() == expected_hashes[name],
+                'changed KOA3 configuration input')
+    verify_koa3_ramdisk([e for e in entries if e.name not in names],
+                       {n: h for n, h in expected_hashes.items() if n not in names})
+    return files
+
+
 def verify_ramdisk(entries: list[Entry], profile: str = 'pw3', *, expected_hashes: dict[str, str] | None = None) -> dict:
     require(profile in ('pw3', 'koa3'), 'unknown hardware profile')
     if profile == 'koa3':
