@@ -31,7 +31,11 @@ armed CPU/tmpfs callbacks. All callbacks remain uncalled, CPU1 stays online,
 the tmpfs stays writable, and no irreversible step is entered. These are
 negative gate tests, not successful quiesce or physical hardware evidence.
 
-Next: bind identities and fresh observations to the actual KOA3 controller,
+The [native preflight](preflight.md) now derives observed identity from pinned
+uname/FDT evidence instead of a caller CLI profile. It remains read-only and
+refuses; it does not supply the missing hardware observation/operation contract.
+
+Next: bind fresh observations to the actual KOA3 controller,
 inventory measured device/remove/restore/watchdog contracts, and implement
 only supported reversible operations. Keep KOA3 refusal until the complete
 required contract and evidence exist. Independent storage/init and recovery
