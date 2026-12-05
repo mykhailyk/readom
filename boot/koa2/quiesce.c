@@ -17,10 +17,14 @@ int koa2_quiesce_run(struct koa2_quiesce *q)
 {
     unsigned i;
     int rc;
-    if ((rc = koa2_quiesce_check(q))) return rc;
+    if (!q) return KOA2_BOUNDS;
     q->done = q->undone = 0;
     q->failed_step = q->undo_failed_step = -1;
     q->failed_result = q->undo_failed_result = 0;
+    if ((rc = koa2_quiesce_check(q))) {
+        q->failed_result = rc;
+        return rc;
+    }
     for (i = 0; i < KOA2_Q_COUNT; i++) {
         rc = q->step[i].run(q->context);
         if (rc) {

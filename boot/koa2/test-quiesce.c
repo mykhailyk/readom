@@ -73,6 +73,14 @@ int main(void)
     assert(koa2_quiesce_run(&q) == KOA2_OK);
     assert(!strcmp(t.order, "r0r1r2r3r4r5r6r7r8r9r:"));
     assert(q.done == KOA2_Q_COUNT && q.undone == 0 && q.failed_step == -1);
+    /* Reusing a completed attempt with an invalid table must not report the
+     * previous irreversible boundary as reached by this new attempt. */
+    q.step[4].run = NULL;
+    reset(-1, -1);
+    assert(koa2_quiesce_run(&q) == KOA2_FORMAT && !t.length);
+    assert(q.done == 0 && q.undone == 0 && q.failed_step == -1);
+    assert(q.failed_result == KOA2_FORMAT && q.undo_failed_step == -1 && !q.undo_failed_result);
+    fill(&q);
     /* Roll back completed steps before the irreversible boundary. */
     for (i = 0; i < KOA2_Q_IRREVERSIBLE; i++) {
         char want[MAX_TRACE];

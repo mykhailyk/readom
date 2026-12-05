@@ -77,7 +77,9 @@ struct koa2_quiesce {
 /* Checks the table before anything runs: every step present, and undo present
  * exactly for the reversible ones. */
 int koa2_quiesce_check(const struct koa2_quiesce *q);
-/* A failure before the irreversible step rolls back completed steps in
+/* Each non-NULL attempt resets its outcome before table validation. A table
+ * rejection records done=undone=0, failed_step=-1 and failed_result=the error.
+ * A failure before the irreversible step rolls back completed steps in
  * reverse order. A failing reversible callback must unwind its own partial
  * changes before returning. Failed undo callbacks are recorded.
  * After entering the irreversible step, the caller must use the recovery
