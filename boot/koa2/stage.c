@@ -61,6 +61,27 @@
 #define MAX_COLLISIONS 8192u
 
 static const k2s_u8 pinned_kernel_sha[32] = K2S_KERNEL_SHA256;
+#if defined(K2S_FDT_BYTES) != defined(K2S_FDT_SHA256) || defined(K2S_INITRAMFS_BYTES) != defined(K2S_INITRAMFS_SHA256)
+#error "Optional image pins require both byte count and SHA256"
+#endif
+#ifdef K2S_FDT_BYTES
+static const k2s_u8 pinned_fdt_sha[32] = K2S_FDT_SHA256;
+#endif
+#ifdef K2S_INITRAMFS_BYTES
+static const k2s_u8 pinned_initramfs_sha[32] = K2S_INITRAMFS_SHA256;
+#endif
+static int image_pinned(unsigned slot, unsigned bytes, const k2s_u8 hash[32])
+{
+    if(slot==0) return bytes==K2S_KERNEL_BYTES && !memcmp(hash,pinned_kernel_sha,32);
+#ifdef K2S_FDT_BYTES
+    if(slot==1) return bytes==K2S_FDT_BYTES && !memcmp(hash,pinned_fdt_sha,32);
+#endif
+#ifdef K2S_INITRAMFS_BYTES
+    if(slot==2) return bytes==K2S_INITRAMFS_BYTES && !memcmp(hash,pinned_initramfs_sha,32);
+#endif
+    return slot>0 && slot<K2S_SLOTS;
+}
+
 
 struct allocation { struct page *page; };
 struct slot { unsigned int bytes, written, first, pages; k2s_u8 expected[32]; };
@@ -153,7 +174,8 @@ static int begin(struct store *s, void __user *arg)
        b.images[1].bytes<48 || b.images[1].bytes>K2S_FDT_MAX ||
        !b.images[2].bytes || b.images[2].bytes>0x1a900000u) return -EINVAL;
     /* Only the build's own kernel: refuse before allocating anything. */
-    if(b.images[0].bytes!=K2S_KERNEL_BYTES || memcmp(b.images[0].sha256,pinned_kernel_sha,32)) return -EKEYREJECTED;
+    for(i=0;i<K2S_SLOTS;++i)
+        if(!image_pinned(i,b.images[i].bytes,b.images[i].sha256)) return -EKEYREJECTED;
     for(i=0;i<K2S_SLOTS;++i) pages+=DIV_ROUND_UP(b.images[i].bytes,PAGE_SIZE);
     if(pages>MAX_PAYLOAD_PAGES) return -E2BIG;
     s->owned=vzalloc(MAX_PAYLOAD_PAGES*sizeof(*s->owned));
@@ -356,8 +378,8 @@ static int seal(struct store *s)
         if(memcmp(hash,s->slot[i].expected,32)) { wipe(&ctx,sizeof(ctx)); return seal_fail(s,K2S_STAGE_HASH,(int)i,-EBADMSG); }
     }
     wipe(&ctx,sizeof(ctx));
-    if(s->slot[0].bytes!=K2S_KERNEL_BYTES ||
-       memcmp(s->slot[0].expected,pinned_kernel_sha,32)) return seal_fail(s,K2S_STAGE_PINNED,0,-EKEYREJECTED);
+    for(i=0;i<K2S_SLOTS;++i)
+        if(!image_pinned(i,s->slot[i].bytes,s->slot[i].expected)) return seal_fail(s,K2S_STAGE_PINNED,(int)i,-EKEYREJECTED);
     fdt=kmalloc(K2S_FDT_MAX,GFP_KERNEL|__GFP_NOWARN);
     out=kzalloc(K2S_FDT_OUT_MAX,GFP_KERNEL|__GFP_NOWARN);
     if(!fdt || !out) { kfree(fdt); kfree(out); return seal_fail(s,K2S_STAGE_FDT,0,-ENOMEM); }
