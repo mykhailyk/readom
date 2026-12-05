@@ -43,6 +43,15 @@ int main(int argc, char **argv) {
     p.ram=koa2_measured_ram; p.ram_count=KOA2_MEASURED_RAM_COUNT;
     p.persistent=koa2_handoff_persistent; p.persistent_count=KOA2_HANDOFF_PERSISTENT_COUNT;
     p.lowmem_end=KOA2_LOWMEM_END;
+    /* Match stage.c: never erase an unknown bootloader reservation while
+     * rewriting the header map for the proposed layout. */
+    if (koa2_fdt_reservations(d,dsize,p.fdt_reservations,KOA2_PLAN_MAX_RESERVATIONS,
+                              &p.fdt_reservation_count) ||
+        koa2_reservations_covered(p.fdt_reservations,p.fdt_reservation_count,
+                                  koa2_measured_excluded,KOA2_MEASURED_EXCLUDED_COUNT)) {
+        puts("original FDT reservations are not covered by the measured profile");
+        return 1;
+    }
     /* The new reserve map is empty: the new kernel reserves the FDT itself
      * (early_init_fdt_scan_reserved_mem), the initramfs from /chosen, the printk
      * buffer, ramoops and Falcon BIOS in code, and EPDC from reserved-memory. */
